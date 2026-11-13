@@ -153,9 +153,10 @@ export class Tournament {
 
   /**
    * Plays one round at every table with two or more players. `featured` is played through `view` (the
-   * human's table, or the one being spectated), the rest headless. Returns everyone who went out.
+   * human's table, or the one being spectated), the rest headless; with `viewOf` (the multi-table view)
+   * the rest play at the same time, each through its own view. Returns everyone who went out.
    */
-  async playRound(featured: Table | null, view: MatchView, stats: PlayerStats | null): Promise<Entry[]> {
+  async playRound(featured: Table | null, view: MatchView, stats: PlayerStats | null, viewOf?: (t: Table) => MatchView): Promise<Entry[]> {
     const ante = this.ante;
     this.round++;
     const startCoins = new Map(this.alive.map((e) => [e, e.seat.coins]));
@@ -186,8 +187,12 @@ export class Tournament {
       t.round = this.round - 1; // tables count the tournament's rounds
     }
     // Unwatched tables first, so the watched one can show the places of everyone who went out this round.
-    for (const t of playing) {
-      if (t !== featured) out.push(...(await playRound(t, headlessView, this.random, null, () => [])));
+    const unwatched = playing.filter((t) => t !== featured);
+    if (viewOf) {
+      const results = await Promise.all(unwatched.map((t) => playRound(t, viewOf(t), this.random, null, () => [])));
+      for (const r of results) out.push(...r);
+    } else {
+      for (const t of unwatched) out.push(...(await playRound(t, headlessView, this.random, null, () => [])));
     }
     if (featured && playing.includes(featured)) {
       await playRound(featured, view, this.random, stats, (mine) => {

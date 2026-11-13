@@ -911,3 +911,176 @@ button {
 .think-text.hurry {
   color: #ff8a80;
 }
+
+/* Multi-table view: every table of a tournament at once, while spectating. */
+.multi-table {
+  background: radial-gradient(ellipse at 50% 40%, rgb(22, 104, 45), rgb(0, 52, 15));
+  pointer-events: auto;
+}
+
+.mt-header {
+  color: var(--coin-gold);
+  font: bold 9px/13px var(--swf-gothic);
+  text-align: center;
+}
+
+.mt-grid {
+  position: absolute;
+  overflow-x: hidden;
+  overflow-y: auto;
+  pointer-events: auto;
+  scrollbar-width: thin;
+  scrollbar-color: #8a8 transparent;
+}
+
+.mt-inner {
+  position: relative;
+}
+
+.mt-table {
+  position: absolute;
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+  padding: 0 2px 2px;
+  border: 1px solid #0b2e14;
+  border-radius: 4px;
+  background: rgba(0, 30, 8, 0.55);
+  color: #eee;
+  font: bold 7px/10px var(--swf-gothic);
+  text-align: left;
+  cursor: pointer;
+  overflow: hidden;
+}
+
+.mt-table:hover {
+  border-color: var(--coin-gold);
+}
+
+.mt-table.picked {
+  border-color: #ff9933;
+  box-shadow: 0 0 0 1px #ff9933;
+}
+
+.mt-head {
+  display: flex;
+  gap: 4px;
+  height: 12px;
+  line-height: 12px;
+  white-space: nowrap;
+}
+
+.mt-id {
+  color: var(--coin-gold);
+}
+
+.mt-phase {
+  flex: 1;
+  overflow: hidden;
+  color: #cfe8cf;
+  text-overflow: ellipsis;
+}
+
+.mt-pot {
+  color: var(--coin-gold);
+}
+
+.mt-row {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  height: 10px;
+  padding: 0 1px;
+  border-radius: 2px;
+  white-space: nowrap;
+}
+
+.mt-row.active {
+  background: rgba(255, 255, 255, 0.22);
+}
+
+.mt-row.win {
+  background: rgba(247, 194, 58, 0.35);
+}
+
+.mt-row.fold,
+.mt-row.out {
+  color: #8a9a8a;
+}
+
+.mt-row.fold .mt-face,
+.mt-row.out .mt-face {
+  filter: grayscale(1) brightness(0.75);
+}
+
+.mt-row.leader .mt-name {
+  color: var(--coin-gold);
+}
+
+.mt-face {
+  flex: none;
+  width: 13px;
+  height: 9px;
+  border-radius: 1px;
+  background-color: var(--accent, #555);
+  background-repeat: no-repeat;
+}
+
+.mt-name {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.mt-stack {
+  flex: none;
+  min-width: 12px;
+  text-align: right;
+  color: #fff;
+}
+
+.mt-status {
+  flex: none;
+  width: 29px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  color: #cfe8cf;
+}
+
+.mt-status.raise {
+  color: #ffb366;
+}
+
+.mt-status.allin {
+  color: #ff7070;
+}
+
+.mt-status.hand {
+  color: #fff;
+}
+
+.mt-status.won {
+  color: var(--coin-gold);
+}
+
+.mt-status.out {
+  color: #ff7070;
+}
+
+.mt-status.moved {
+  color: #8fd0ff;
+}
+
+.mt-footer {
+  position: absolute;
+  background: linear-gradient(rgb(12, 83, 33), rgb(0, 71, 20));
+  border-top: 1px solid #0b2e14;
+}
+
+.mt-caption {
+  overflow: hidden;
+  color: #fff;
+  font: bold 9px/14px var(--swf-serif);
+  text-overflow: ellipsis;
+}

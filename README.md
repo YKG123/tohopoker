@@ -47,6 +47,11 @@ screen (settings are remembered):
     above (16 entrants, 20% paid: 154 / 99 / 67). Prizes minus the buy-in go on everyone's coin record.
   - Set **You** to *Spectate* to watch a whole tournament without entering it (the field is all characters; nothing
     goes on your own record).
+  - **All Tables** (multi-table view): spectators of a field with three or more tables start on a grid of every table at
+    once, each shrunk to a box of faces, stacks, swaps, bets, hands and the pot, all playing their rounds at the same
+    time at the spectating speed. Moves between tables show as "from T3", the chip leader's name is gold, and busts
+    are listed under the grid. Click a table to watch it in full; the **All Tables** button there goes back. The final
+    table always opens in full. Whichever you last chose is remembered for the session.
   - When you go out you can **Spectate** (watch your table, then the chip leader's once it breaks; ◀ Table ▶ fast-forwards the hand on screen and moves to the next table, a slider sets the spectating speed, and Stop Spectating jumps to the results) or **Skip**
     straight to the results.
 
@@ -116,6 +121,8 @@ reporting any image that fails to load.
 - `src/game/` connects the engine to the screen: `tableView.ts` (the table, timed in original 52fps frames) and `screens.ts`
   (title, game mode, select, record, credit, tournament results). `src/main.ts` runs the cash game and tournament loops.
 - `src/ui/scoreboard.ts` is the Tab standings overlay.
+- `src/game/multiView.ts` is the multi-table spectator view: one `MiniTable` (a `MatchView`) per table, played at
+  once through `Tournament.playRound`'s `viewOf`.
 - `src/net/` is online play: `room.ts` (connecting by room code), `protocol.ts` (messages, seat snapshots),
   `host.ts` (the host runs the match and relays each event to every player from their seat; `SeatControl` in
   `match.ts` takes their decisions), `client.ts` (replays it all on the player's own table view), `avatars.ts`,

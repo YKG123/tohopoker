@@ -96,6 +96,9 @@ export function playBgm(track: Music, volume = 1): void {
   bgm.play().catch(() => undefined);
 }
 
+/** The track playing now, if any. */
+export const bgmPlaying = (): Music | null => bgmTrack;
+
 export function setBgmVolume(volume: number): void {
   if (bgm) bgm.volume = volume;
 }

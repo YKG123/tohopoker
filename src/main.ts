@@ -6,6 +6,7 @@ import { player } from './player';
 import { recordMatch, recordTournament } from './save';
 import { TableView, seatName } from './game/tableView';
 import { bustDialog, creditScreen, fade, modeScreen, recordScreen, selectScreen, titleScreen, tournamentResults } from './game/screens';
+import { MultiView } from './game/multiView';
 import { playMenu } from './game/netScreens';
 import { hostRoom, joinRoom } from './net/online';
 import { preloadImages } from './ui/portrait';
@@ -47,16 +48,24 @@ async function playCash(opponents: Character[], rounds: number): Promise<void> {
 
 /** Spectating speed (x1 = normal), kept between tournaments this session. */
 let watchSpeed = 1;
+/** Spectators start on the multi-table view when there are this many tables (and they haven't turned it down). */
+const MULTI_FROM = 3;
+/** Whether spectators last chose the multi-table view (All Tables) or one table (clicking it), this session. */
+let preferMulti = true;
 
 async function playTournament(config: TournamentConfig, field: Character[]): Promise<void> {
   const t = new Tournament(config, field);
   const stats = newStats();
-  const multi = t.tables.length > 1;
+  const manyTables = t.tables.length > 1;
   const me = t.human;
   let featured: Table = me?.table ?? t.tables[0];
   let spectating = !me;
   let skip = false;
   let view!: TableView;
+  // The multi-table view, while it's up (only ever while spectating).
+  let multi = null as MultiView | null;
+  // A spectator asked for the multi-table view (All Tables), taken up after the round on screen.
+  let wantMulti = false;
   const speed = timing.speed;
   const onSkip = () => {
     skip = true;
@@ -65,7 +74,7 @@ async function playTournament(config: TournamentConfig, field: Character[]): Pro
   // A spectator's pick of table, taken up after the round on screen.
   let wanted: Table | null = null;
   const playing = () => t.tables.filter((x) => live(x.seats).length >= 2).sort((a, b) => a.id - b.id);
-  const caption = (table: Table) => `Spectating${multi ? ` Table ${table.id}` : ''}${me ? `  (you finished ${ordinal(me.place)})` : ''}`;
+  const caption = (table: Table) => `Spectating${manyTables ? ` Table ${table.id}` : ''}${me ? `  (you finished ${ordinal(me.place)})` : ''}`;
   // Spectators set their own pace; it never carries over to playing.
   const watchPace = () => {
     timing.speed = speed * watchSpeed;
@@ -91,16 +100,35 @@ async function playTournament(config: TournamentConfig, field: Character[]): Pro
   };
   const onSpeed = (v: number) => {
     watchSpeed = v;
-    if (!wanted && !skip) watchPace();
+    if (!wanted && !wantMulti && !skip) watchPace();
+  };
+  const onMulti = (): string => {
+    wantMulti = true;
+    wanted = null;
+    preferMulti = true;
+    fastForward();
+    return `${caption(featured)}\nGoing to all tables...`;
+  };
+  // Clicking a table in the multi-table view: the round finishes at full speed, then that table opens.
+  const onPick = (table: Table) => {
+    wanted = table;
+    preferMulti = false;
+    fastForward();
   };
   const open = (table: Table) => {
+    const many = playing().length > 1;
     view = new TableView(stage, table.seats, spectating
-      ? { onSkip, onSwitch: playing().length > 1 ? onSwitch : undefined, caption: caption(table), speed: { value: watchSpeed, onChange: onSpeed } }
+      ? { onSkip, onSwitch: many ? onSwitch : undefined, onMulti: many ? onMulti : undefined, caption: caption(table), speed: { value: watchSpeed, onChange: onSpeed } }
       : {});
   };
+  const openMulti = () => {
+    multi = new MultiView(stage, t, { onPick, onSkip, speed: { value: watchSpeed, onChange: onSpeed } });
+  };
+  const startMulti = () => spectating && preferMulti && t.tables.length >= MULTI_FROM;
   await fade(stage, async () => {
     await art(field);
-    open(featured);
+    if (startMulti()) openMulti();
+    else open(featured);
   });
 
   // Standings after each round, for the board's arrows (out players rank by finishing place).
@@ -116,7 +144,7 @@ async function playTournament(config: TournamentConfig, field: Character[]): Pro
         rank: e.place || i + 1, character: e.character as Character | null, name: e.character?.name ?? player.name,
         me: !e.character, out: e.place > 0 && left > 0,
         value: e.place && left > 0 ? (e.prize ? `+${e.prize}` : 'OUT') : String(e.seat.coins),
-        note: !e.place && multi ? `T${e.table?.id}` : undefined,
+        note: !e.place && manyTables ? `T${e.table?.id}` : undefined,
         move: e.place ? undefined : ranks.move(e.character?.id ?? 'you'),
       })),
     };
@@ -124,15 +152,32 @@ async function playTournament(config: TournamentConfig, field: Character[]): Pro
 
   const others = (table: Table): Seat[] => live(table.seats).filter((s) => !s.human);
   if (spectating) watchPace();
-  if (multi) await view.announce(`Table ${featured.id}`);
-  await view.seated(others(featured), featured.seats);
+  if (multi) {
+    multi.layout();
+  } else {
+    if (t.tables.length > 1) await view.announce(`Table ${featured.id}`);
+    await view.seated(others(featured), featured.seats);
+  }
 
   while (!t.done && !skip) {
     const tableOf = new Map(t.alive.map((e) => [e, e.table?.id ?? 0]));
-    const out = await t.playRound(featured, view, me && !me.place ? stats : null);
-    track();
+    const wasSpectating = spectating;
+    let out;
+    if (multi) {
+      const m: MultiView = multi;
+      out = await t.playRound(null, view, null, m.viewOf);
+      track();
+      if (!skip) {
+        // A pick (or Stop Spectating) fast-forwarded the round; the pause after it plays at the chosen pace.
+        if (!wanted) watchPace();
+        await m.afterRound(out);
+      }
+    } else {
+      out = await t.playRound(featured, view, me && !me.place ? stats : null);
+      track();
+    }
     // Spectators hear about everyone who goes out, not just at the table on screen.
-    if (spectating && !skip) {
+    if (spectating && !skip && !multi) {
       for (const e of [...out].sort((a, b) => b.place - a.place)) {
         if (e.character && tableOf.get(e) !== featured.id) await view.bustedElsewhere(e.character as Character, e.place, tableOf.get(e)!);
       }
@@ -149,6 +194,38 @@ async function playTournament(config: TournamentConfig, field: Character[]): Pro
     }
     if (spectating) watchPace();
     const moves = t.rebalance();
+
+    // The multi-table view: stays up until a table is picked or only one is left; opens on All Tables, or by
+    // itself for spectators of a big field (from the start, or once the player goes out).
+    const toMulti = spectating && t.tables.length > 1
+      && (multi ? !(wanted && t.tables.includes(wanted)) : wantMulti || (!wasSpectating && startMulti()));
+    wantMulti = false;
+    if (toMulti) {
+      wanted = null;
+      if (!multi) {
+        await fade(stage, () => {
+          view.destroy(true);
+          openMulti();
+        });
+      }
+      multi!.layout(moves);
+      continue;
+    }
+    if (multi) {
+      // Leaving it: for the picked table, or the final table (the chip leader's, if the pick just broke).
+      const picked = wanted && t.tables.includes(wanted) ? wanted : null;
+      const m: MultiView = multi;
+      featured = picked ?? t.standings()[0].table!;
+      wanted = null;
+      await fade(stage, () => {
+        m.destroy();
+        multi = null;
+        open(featured);
+      });
+      await view.announce(t.tables.length === 1 ? 'Final Table' : `Table ${featured.id}`);
+      await view.seated(picked ? [] : others(featured), featured.seats);
+      continue;
+    }
     // Follow the player; spectators stay at their table until it breaks, then watch the chip leader's.
     const chosen = spectating && wanted !== null && t.tables.includes(wanted);
     const next = !spectating ? me!.table!
@@ -163,7 +240,7 @@ async function playTournament(config: TournamentConfig, field: Character[]): Pro
         open(featured);
       });
       // A new table gets its intro (spectators too, when a break moves them); a table picked with ◀ ▶ just its name.
-      if (multi) await view.announce(`Table ${featured.id}`);
+      if (manyTables) await view.announce(`Table ${featured.id}`);
       await view.seated(chosen ? [] : others(featured), featured.seats);
     } else {
       const joined = moves.filter((m) => m.to === featured).map((m) => m.entry.seat);
@@ -173,11 +250,23 @@ async function playTournament(config: TournamentConfig, field: Character[]): Pro
 
   if (skip) {
     await fade(stage, async () => {
-      view.destroy();
+      if (multi) multi.destroy();
+      else view.destroy();
+      stopBgm();
       await t.finish();
     });
   } else {
     if (spectating) watchPace(); // a table switch may have left the last hand fast-forwarding
+    if (multi) {
+      // Can't normally happen (the last round is always at one table), but the result needs the full table.
+      const m: MultiView = multi;
+      featured = t.entries.find((e) => e.place === 1)?.table ?? featured;
+      await fade(stage, () => {
+        m.destroy();
+        multi = null;
+        open(featured);
+      });
+    }
     const champion = t.entries.find((e) => e.place === 1)!;
     const winnerSeat = featured.seats.indexOf(champion.seat);
     await view.gameSet({

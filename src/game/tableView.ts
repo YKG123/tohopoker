@@ -40,6 +40,8 @@ export interface TableOptions {
   speed?: { value: number; onChange: (v: number) => void };
   /** Spectating: the line under the table. */
   caption?: string;
+  /** Spectating: the All Tables button (the multi-table view); returns the caption to show until it switches. */
+  onMulti?: () => string;
   /** Online play: seconds to make each decision (0 = no limit); out of time, the swap goes in as it stands
    *  and the bet is a fold (or a call, when folding isn't allowed). */
   decisionTime?: number;
@@ -47,6 +49,27 @@ export interface TableOptions {
   autoNext?: number;
   /** Online play: going broke doesn't end the game, so the table says so. */
   online?: boolean;
+}
+
+/** The spectating speed slider and its label (label at y, slider 14px below). */
+export function speedSlider(parent: HTMLElement, x: number, y: number, speed: { value: number; onChange: (v: number) => void }): void {
+  const label = textField(parent, 'spectate-speed', x, y, 100, 14);
+  const slider = el('input', 'speed-slider', parent);
+  place(slider, x, y + 14, 100, 16);
+  slider.type = 'range';
+  slider.min = '0';
+  slider.max = String(WATCH_SPEEDS.length - 1);
+  slider.value = String(Math.max(0, WATCH_SPEEDS.indexOf(speed.value)));
+  slider.setAttribute('aria-label', 'Spectating speed');
+  const show = () => (label.textContent = `Speed x${WATCH_SPEEDS[+slider.value]}`);
+  slider.addEventListener('input', () => {
+    show();
+    speed.onChange(WATCH_SPEEDS[+slider.value]);
+  });
+  // Arrow keys stay on the slider; Tab still goes to the standings rather than moving focus.
+  slider.addEventListener('keydown', (e) => e.key !== 'Tab' && e.stopPropagation());
+  slider.addEventListener('change', () => slider.blur());
+  show();
 }
 
 /** Real seconds (not scaled by the game speed), shown counting down; `done` settles at zero. */
@@ -155,26 +178,14 @@ export class TableView implements MatchView {
         button(12, 72, '◀ Table', () => to(-1), 'blue');
         button(88, 72, 'Table ▶', () => to(1), 'blue');
       }
-      if (opts.speed) {
-        const { value, onChange } = opts.speed;
-        const label = textField(this.spectateBar, 'spectate-speed', 168, 262, 100, 14);
-        const slider = el('input', 'speed-slider', this.spectateBar);
-        place(slider, 168, 276, 100, 16);
-        slider.type = 'range';
-        slider.min = '0';
-        slider.max = String(WATCH_SPEEDS.length - 1);
-        slider.value = String(Math.max(0, WATCH_SPEEDS.indexOf(value)));
-        slider.setAttribute('aria-label', 'Spectating speed');
-        const show = () => (label.textContent = `Speed x${WATCH_SPEEDS[+slider.value]}`);
-        slider.addEventListener('input', () => {
-          show();
-          onChange(WATCH_SPEEDS[+slider.value]);
-        });
-        // Arrow keys stay on the slider; Tab still goes to the standings rather than moving focus.
-        slider.addEventListener('keydown', (e) => e.key !== 'Tab' && e.stopPropagation());
-        slider.addEventListener('change', () => slider.blur());
-        show();
+      if (opts.onMulti) {
+        const all = button(300, 88, 'All Tables', () => {
+          all.disabled = true;
+          caption.textContent = `${opts.onMulti!()}\nPress Tab for the standings.`;
+        }, 'blue small');
+        all.style.top = '206px';
       }
+      if (opts.speed) speedSlider(this.spectateBar, 168, 262, opts.speed);
       if (opts.onSkip) {
         const skip = button(276, 112, 'Stop Spectating', () => {
           skip.disabled = true;
